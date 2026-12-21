@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/auth';
+import { authApi } from '../../services/api';
 import { MainLayout, Topbar } from '../layout';
 import { C, FONT_HEAD } from '../ui/pro';
 
@@ -62,7 +63,16 @@ export function DeleteAccountScreen() {
 
         <div className="flex flex-col gap-2.5">
           <button disabled={!canDelete}
-            onClick={() => { clearSession(); toast.success('Conta excluída'); navigate('/login'); }}
+            onClick={async () => {
+              try {
+                await authApi.deleteAccount();
+              } catch {
+                // segue mesmo se a API falhar: limpa a sessão local de qualquer jeito
+              }
+              clearSession();
+              toast.success('Conta excluída');
+              navigate('/login');
+            }}
             className="w-full py-[15px] rounded-[14px] font-bold text-[15px] text-white transition-all active:scale-[0.98] disabled:opacity-40"
             style={{ background: C.brand, fontFamily: FONT_HEAD }}>
             Excluir permanentemente

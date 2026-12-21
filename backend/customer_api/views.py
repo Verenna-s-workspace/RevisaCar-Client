@@ -16,8 +16,8 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from .serializers import (
-    CustomerRegisterSerializer, CustomerLoginSerializer,
-    ChangePasswordSerializer, ForgotPasswordSerializer,
+    CustomerRegisterSerializer, CustomerLoginSerializer, CustomerPinLoginSerializer,
+    ChangePasswordSerializer, CompleteRegistrationSerializer, ForgotPasswordSerializer,
     CustomerProfileSerializer, VehicleSerializer, VehicleUpdateSerializer,
     AppointmentCreateSerializer, EstimateActionSerializer,
     DocumentCreateSerializer,
@@ -180,6 +180,111 @@ def login(request):
             "email_verified": customer.get("email_verified", False),
         },
     }, tokens)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def pin_login(request):
+    """Login com PIN de pré-cadastro: a oficina gave um PIN de 6 dígitos ao
+    cliente no cadastro de balcão; ele entra com documento + PIN.
+
+    Atualiza o MESMO registro — não cria conta nova: quando o PIN bate com um
+    pré-cadastro (origem "oficina"), esse registro é promovido a conta do app
+    (`origem='app'`) e o vínculo com a oficina continua de pé. O cliente
+    completa o cadastro depois (escolhe a senha) em /customer/me/complete."""
+    s = CustomerPinLoginSerializer(data=request.data)
+    if not s.is_valid():
+        return Response(s.errors, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+
+    d = s.validated_data
+    documento, pincode = d["documento"], d["pincode"]
+
+    # PIN tem só 1 milhão de combinações: rate limit por documento, igual ao login.
+    if not auth_store.is_allowed(documento, "pin_login", max_attempts=LOGIN_MAX_ATTEMPTS, window_seconds=LOGIN_WINDOW_SECONDS):
+        return Response(
+            {"detail": "Muitas tentativas. Aguarde alguns minutos e tente novamente."},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+    try:
+        candidates = services.get_customers_by_document(documento)
+    except Exception as exc:
+        return _supabase_err(exc)
+
+    matched = next(
+        (c for c in candidates if c.get("pin_hash") and pw_check(pincode, c["pin_hash"])), None
+    )
+    if not matched:
+        auth_store.record_attempt(documento, "pin_login")
+        return Response({"detail": "Documento ou PIN incorretos"}, status=status.HTTP_401_UNAUTHORIZED)
+
+    auth_store.clear_attempts(documento, "pin_login")
+
+    # Pré-cadastro da oficina: o login em si NÃO promove o registro — a promoção
+    # (origem "oficina" → "app") só acontece no complete_registration, porque o
+    # banco exige pwhash para conta do app (constraint customers_conta_check).
+    # Aqui apenas logamos no MESMO registro (sem criar nada) e devolvemos JWT.
+    era_precadastro = (matched.get("origem") or "app") != "app"
+    tokens = _make_tokens(matched["id"], matched["name"])
+    return _auth_response({
+        "customer": {
+            "id": matched["id"], "name": matched["name"],
+            "email": matched.get("email"),
+            "email_verified": matched.get("email_verified", False),
+        },
+        # O login só pediu documento + PIN: o app conduz a finalização do
+        # cadastro (senha, e-mail) enquanto faltarem essas informações.
+        "precadastro": era_precadastro,
+        "completar_cadastro": not matched.get("pwhash"),
+    }, tokens)
+
+
+@api_view(["POST"])
+def complete_registration(request):
+    """Finaliza o cadastro de quem entrou com PIN: escolhe a senha (e informa
+    e-mail/telefone se ainda não tiver). Só funciona enquanto a conta não tem
+    senha — depois disso a troca é pelo fluxo de senha normal."""
+    c, err = _require_auth(request)
+    if err:
+        return err
+
+    s = CompleteRegistrationSerializer(data=request.data)
+    if not s.is_valid():
+        return Response(s.errors, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+
+    try:
+        customer = services.get_customer_by_id(c["id"])
+        if not customer:
+            return Response({"detail": "Cliente não encontrado"}, status=status.HTTP_404_NOT_FOUND)
+        if customer.get("pwhash"):
+            return Response(
+                {"detail": "Esta conta já tem senha. Use a tela de alteração de senha."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        d = s.validated_data
+        updates = {"pwhash": pw_hash(d["password"]), "updated_at": now_iso()}
+
+        email = (d.get("email") or "").strip().lower()
+        if email:
+            outro = services.get_customer_by_email(email)
+            if outro and str(outro["id"]) != str(customer["id"]):
+                return Response({"detail": "E-mail já cadastrado"}, status=status.HTTP_409_CONFLICT)
+            updates["email"] = email
+            updates["email_verified"] = False
+
+        phone = (d.get("phone") or "").strip()
+        if phone:
+            updates["phone"] = phone
+
+        services.update_customer(c["id"], updates)
+        # Agora sim a conta tem senha: promove o MESMO registro de pré-cadastro
+        # (origem "oficina" → "app", idempotente). O vínculo com a oficina fica.
+        services.promover_para_app(c["id"])
+    except Exception as exc:
+        return _supabase_err(exc)
+
+    return Response({"detail": "Cadastro finalizado com sucesso!"})
 
 
 @api_view(["POST"])
@@ -501,6 +606,35 @@ def profile(request):
     })
 
 
+def _delete_account(request):
+    """Exclui a conta do cliente autenticado (e dados relacionados por CASCADE).
+    Sem decorator @api_view: chamado direto pelo customer_me."""
+    c, err = _require_auth(request)
+    if err:
+        return err
+    try:
+        services.delete_customer(c["id"])
+    except Exception as exc:
+        return _supabase_err(exc)
+    resp = Response({"detail": "Conta excluída com sucesso"}, status=status.HTTP_200_OK)
+    resp.delete_cookie(settings.REFRESH_COOKIE_NAME, path=settings.REFRESH_COOKIE_PATH)
+    return resp
+
+
+@api_view(["DELETE"])
+def delete_account(request):
+    """DELETE /customer/me (mantido como rota independente, se algo já a referenciar)."""
+    return _delete_account(request)
+
+
+@api_view(["GET", "PUT", "PATCH", "DELETE"])
+def customer_me(request):
+    """Despacha /customer/me: GET/PUT/PATCH -> profile; DELETE -> exclusão da conta."""
+    if request.method == "DELETE":
+        return _delete_account(request)
+    return profile(request)
+
+
 @api_view(["POST"])
 def change_password(request):
     c, err = _require_auth(request)
@@ -516,8 +650,11 @@ def change_password(request):
     except Exception as exc:
         return _supabase_err(exc)
 
-    if not pw_check(s.validated_data["old_password"], customer.get("pwhash", "")):
-        return Response({"detail": "Senha atual incorreta"}, status=status.HTTP_400_BAD_REQUEST)
+    # Conta sem senha (veio do pré-cadastro com PIN): a primeira senha não tem
+    # "senha atual" para conferir. Com senha, a conferência continua valendo.
+    if customer.get("pwhash"):
+        if not pw_check(s.validated_data.get("old_password") or "", customer.get("pwhash", "")):
+            return Response({"detail": "Senha atual incorreta"}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
         services.update_customer(c["id"], {

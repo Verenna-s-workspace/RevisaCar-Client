@@ -9,6 +9,7 @@ urlpatterns = [
     # ── Auth ──────────────────────────────────────────────────────────────────
     path("customer/auth/register",        views.register,       name="register"),
     path("customer/auth/login",           views.login,          name="login"),
+    path("customer/auth/pin-login",       views.pin_login,      name="pin-login"),
     path("customer/auth/refresh",         views.token_refresh,  name="token-refresh"),
     path("customer/auth/logout",          views.logout,          name="logout"),
     path("customer/auth/forgot-password", views.forgot_password, name="forgot-password"),
@@ -17,7 +18,8 @@ urlpatterns = [
     path("customer/auth/resend-verification", views.resend_verification, name="resend-verification"),
 
     # ── Profile ───────────────────────────────────────────────────────────────
-    path("customer/me",                   views.profile,         name="profile"),
+    path("customer/me",                   views.customer_me,     name="customer-me"),
+    path("customer/me/complete",          views.complete_registration, name="complete-registration"),
     path("customer/me/change-password",   views.change_password, name="change-password"),
 
     # ── Dashboard ─────────────────────────────────────────────────────────────

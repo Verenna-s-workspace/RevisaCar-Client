@@ -6,7 +6,7 @@ import type {
   VehicleHealth, VehicleQRLink, VehicleDocument, InspectionReport,
 } from '../types';
 
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001/api';
 
 // Os dados de mock do modo dev/showcase (VITE_BYPASS_LOGIN=true) não moram mais
 // aqui: são servidos pela camada MSW (src/mocks) interceptando na rede. Esta
@@ -77,6 +77,18 @@ export const authApi = {
   login: (email: string, password: string) =>
     apiClient.post<AuthTokens & { customer: { id: string; name: string; email: string } }>('/customer/auth/login', { email, password }),
 
+  // Login com PIN de pré-cadastro (a oficina deu um PIN de 6 dígitos no balcão).
+  pinLogin: (documento: string, pincode: string) =>
+    apiClient.post<AuthTokens & {
+      customer: { id: string; name: string; email: string | null; email_verified: boolean };
+      precadastro: boolean;
+      completar_cadastro: boolean;
+    }>('/customer/auth/pin-login', { documento, pincode }),
+
+  // Finaliza o cadastro de quem entrou com PIN: escolhe a senha (+ e-mail/telefone).
+  completeRegistration: (data: { password: string; password_confirm: string; email?: string; phone?: string }) =>
+    apiClient.post<{ detail: string }>('/customer/me/complete', data),
+
   forgotPassword: (email: string) =>
     apiClient.post('/customer/auth/forgot-password', { email }),
 
@@ -91,6 +103,9 @@ export const authApi = {
 
   logout: () =>
     apiClient.post('/customer/auth/logout').catch(() => { /* limpar cookie é best-effort */ }),
+
+  // Exclui a conta do cliente autenticado (e todos os dados relacionados).
+  deleteAccount: () => apiClient.delete<{ detail: string }>('/customer/me'),
 };
 
 // ── Profile ───────────────────────────────────────────────────────────────────
