@@ -20,7 +20,7 @@ urlpatterns = [
     # ── Profile ───────────────────────────────────────────────────────────────
     path("customer/me",                   views.customer_me,     name="customer-me"),
     path("customer/me/complete",          views.complete_registration, name="complete-registration"),
-    path("customer/me/complete",          views.complete_registration, name="complete-registration"),
+    path("customer/me/change-password",   views.change_password, name="change-password"),
 
     # ── Dashboard ─────────────────────────────────────────────────────────────
     path("customer/dashboard",            views.dashboard,       name="dashboard"),
