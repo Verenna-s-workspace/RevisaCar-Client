@@ -10,7 +10,8 @@ export interface AuthTokens {
 export interface CustomerSession {
   id: string;
   name: string;
-  email: string;
+  // Null para quem entrou com PIN e ainda não informou e-mail (vai completar o cadastro).
+  email: string | null;
   access: string;
   refresh?: string; // opcional: o refresh real vive no cookie httpOnly
 }

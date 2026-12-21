@@ -22,6 +22,9 @@ class Customer(models.Model):
     cpf = models.CharField(max_length=14, blank=True, default="")
     address = models.TextField(blank=True, default="")
     pwhash = models.CharField(max_length=255, null=True, blank=True)
+    # PIN de 6 dígitos (hash) do pré-cadastro feito pela oficina — login por
+    # documento + PIN no app (POST /customer/auth/pin-login).
+    pin_hash = models.CharField(max_length=255, null=True, blank=True)
     avatar_url = models.URLField(null=True, blank=True)
     email_verified = models.BooleanField(default=False)
     origem = models.CharField(max_length=10, default="app")  # "app" | "oficina"

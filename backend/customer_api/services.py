@@ -70,6 +70,33 @@ def get_customer_by_id(customer_id: str):
     return _row(models.Customer.objects.filter(id=customer_id).first())
 
 
+def get_customers_by_document(documento: str):
+    """Todas as linhas com este CPF/CNPJ (só dígitos), independente de `origem`.
+    Usado pelo login com PIN: o pré-cadastro da oficina (origem "oficina") e
+    uma conta do app (origem "app") podem compartilhar o documento — a coluna
+    `cpf` às vezes vem formatada, por isso a comparação é só pelos dígitos."""
+    import re as _re
+    if not documento:
+        return []
+    todos = [_row(c) for c in models.Customer.objects.exclude(cpf__isnull=True).exclude(cpf="")]
+    digitos = _re.sub(r"\D", "", documento)
+    return [c for c in todos if _re.sub(r"\D", "", c.get("cpf") or "") == digitos]
+
+
+def promover_para_app(customer_id: str):
+    """Primeiro login com PIN de um pré-cadastro da oficina: o MESMO registro
+    vira conta do app (`origem='app'`), sem criar nada novo. O vínculo com a
+    oficina (`oficina_clientes`) continua de pé — os dois lados ficam
+    sincronizados. Idempotente."""
+    c = models.Customer.objects.filter(id=customer_id).exclude(origem="app").first()
+    if not c:
+        return False
+    c.origem = "app"
+    c.oficina_origem_doc = None  # conta do app não carrega mais a oficina de origem do balcão
+    c.save(update_fields=["origem", "oficina_origem_doc", "updated_at"])  # auto_now atualiza updated_at
+    return True
+
+
 def create_customer(data: dict):
     obj = models.Customer.objects.create(**_clean(models.Customer, data))
     return _row(obj)
@@ -80,6 +107,10 @@ def update_customer(customer_id: str, data: dict):
     fields.pop("id", None)
     models.Customer.objects.filter(id=customer_id).update(**fields)
     return _row(models.Customer.objects.filter(id=customer_id).first())
+
+
+def delete_customer(customer_id: str):
+    models.Customer.objects.filter(id=customer_id).delete()
 
 
 # ── Vehicles ──────────────────────────────────────────────────────────────────

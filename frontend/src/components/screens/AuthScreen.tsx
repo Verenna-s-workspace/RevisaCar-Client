@@ -27,11 +27,24 @@ const registerSchema = z.object({
 const forgotSchema = z.object({
   email: z.string().email('E-mail inválido'),
 });
+// Login com PIN de pré-cadastro: a oficina deu um PIN de 6 dígitos no balcão.
+const pinSchema = z.object({
+  documento: z.string()
+    .refine((value) => {
+      const digits = value.replace(/\D/g, '');
+      return digits.length === 11 || digits.length === 14;
+    }, { message: 'Documento deve ser CPF (11 dígitos) ou CNPJ (14 dígitos)' })
+    .transform((value) => value.replace(/\D/g, '')),
+  pincode: z.string()
+    .length(6, 'O PIN deve ter exatamente 6 dígitos')
+    .regex(/^\d+$/, 'O PIN deve conter apenas números'),
+});
 
 type LoginForm    = z.infer<typeof loginSchema>;
 type RegisterForm = z.infer<typeof registerSchema>;
 type ForgotForm   = z.infer<typeof forgotSchema>;
-type Screen = 'home' | 'login' | 'register' | 'forgot';
+type PinForm      = z.infer<typeof pinSchema>;
+type Screen = 'home' | 'login' | 'pin' | 'register' | 'forgot';
 
 /* ─── Verenna Logo SVG ──────────────────────────────────── */
 function VereennaLogo({ size = 56 }: { size?: number }) {
@@ -88,7 +101,9 @@ const TextInput = forwardRef<
 });
 
 /* ─── Home Screen ───────────────────────────────────────── */
-function HomeScreen({ onLogin, onRegister, onForgot }: { onLogin: () => void; onRegister: () => void; onForgot: () => void }) {
+function HomeScreen({ onLogin, onPin, onRegister, onForgot }: {
+  onLogin: () => void; onPin: () => void; onRegister: () => void; onForgot: () => void;
+}) {
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -151,6 +166,15 @@ function HomeScreen({ onLogin, onRegister, onForgot }: { onLogin: () => void; on
                      hover:border-white/40 hover:bg-white/5"
         >
           Criar conta
+        </button>
+
+        <button
+          onClick={onPin}
+          className="w-full py-4 bg-transparent border-2 border-white/25 rounded-2xl
+                     text-white text-base font-bold active:scale-[0.97] transition-all
+                     hover:border-white/40 hover:bg-white/5"
+        >
+          Entrar com PIN
         </button>
 
         <button
@@ -253,6 +277,86 @@ function LoginScreen({ onBack, onSuccess, onForgot }: {
           >
             {isSubmitting ? 'Entrando...' : 'Entrar na conta'}
           </button>
+        </form>
+      </div>
+    </motion.div>
+  );
+}
+
+/* ─── Login com PIN ─────────────────────────────────────── */
+function PinLoginScreen({ onBack, onSuccess }: { onBack: () => void; onSuccess: (completar: boolean) => void }) {
+  const { setSession } = useAuthStore();
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<PinForm>({
+    resolver: zodResolver(pinSchema),
+  });
+
+  const onSubmit = async (data: PinForm) => {
+    try {
+      const res = await authApi.pinLogin(data.documento, data.pincode);
+      setSession({
+        id: res.data.customer.id,
+        name: res.data.customer.name,
+        email: res.data.customer.email ?? '',
+        access: res.data.access,
+        refresh: res.data.refresh,
+      });
+      toast.success(`Bem-vindo de volta, ${res.data.customer.name.split(' ')[0]}!`);
+      onSuccess(res.data.completar_cadastro);
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || 'Documento ou PIN incorretos');
+    }
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: 30 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: -30 }}
+      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+      className="flex flex-col h-full"
+    >
+      {/* Sheet handle area */}
+      <div className="flex items-center px-4 pt-4 pb-2">
+        <button onClick={onBack}
+          className="w-9 h-9 flex items-center justify-center rounded-full bg-white/10 text-white
+                     hover:bg-white/20 transition-colors">
+          <ChevronLeft size={20} />
+        </button>
+      </div>
+
+      <div className="flex-1 bg-white rounded-t-[32px] px-6 pt-8 pb-10 flex flex-col gap-6 overflow-y-auto">
+        <div>
+          <h2 className="text-2xl font-bold text-text tracking-tight">Entrar com PIN</h2>
+          <p className="text-sm text-text-muted mt-1 leading-relaxed">
+            Use o CPF/CNPJ e o PIN de 6 dígitos que a sua oficina fornece.
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+          <Field label="CPF ou CNPJ" error={errors.documento?.message}>
+            <TextInput type="tel" inputMode="numeric" placeholder="000.000.000-00 ou 00.000.000/0000-00"
+              autoComplete="off" error={errors.documento?.message} {...register('documento')} />
+          </Field>
+
+          <Field label="PIN" error={errors.pincode?.message}>
+            <TextInput type="password" inputMode="numeric" maxLength={6} placeholder="••••••"
+              autoComplete="one-time-code" error={errors.pincode?.message} {...register('pincode')} />
+          </Field>
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="w-full py-4 bg-brand rounded-2xl text-white text-base font-bold mt-2
+                       disabled:opacity-50 active:scale-[0.97] transition-all
+                       hover:bg-brand-dark shadow-md shadow-brand/20"
+          >
+            {isSubmitting ? 'Entrando...' : 'Entrar com PIN'}
+          </button>
+
+          <p className="text-xs text-center text-text-subtle leading-relaxed">
+            Ainda não tem PIN? Peça à oficina no balcão ou{' '}
+            <span className="text-brand font-semibold">crie uma conta</span> com e-mail e senha.
+          </p>
         </form>
       </div>
     </motion.div>
@@ -453,6 +557,7 @@ export function AuthScreen() {
             <motion.div key="home" className="flex-1" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               <HomeScreen
                 onLogin={() => setScreen('login')}
+                onPin={() => setScreen('pin')}
                 onRegister={() => setScreen('register')}
                 onForgot={() => setScreen('forgot')}
               />
@@ -464,6 +569,14 @@ export function AuthScreen() {
                 onBack={() => setScreen('home')}
                 onSuccess={() => navigate('/')}
                 onForgot={() => setScreen('forgot')}
+              />
+            </motion.div>
+          )}
+          {screen === 'pin' && (
+            <motion.div key="pin" className="flex flex-col h-full">
+              <PinLoginScreen
+                onBack={() => setScreen('home')}
+                onSuccess={(completar) => navigate(completar ? '/completar-cadastro' : '/')}
               />
             </motion.div>
           )}

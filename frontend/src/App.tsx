@@ -8,6 +8,7 @@ import { SHOWCASE } from './config/features';
 /* ─── Lazy screens ──────────────────────────────────────── */
 const Auth            = lazy(() => import('./components/screens/AuthScreen').then(m => ({ default: m.AuthScreen })));
 const ResetPassword   = lazy(() => import('./components/screens/ResetPasswordScreen').then(m => ({ default: m.ResetPasswordScreen })));
+const CompleteReg     = lazy(() => import('./components/screens/CompleteRegistrationScreen').then(m => ({ default: m.CompleteRegistrationScreen })));
 const VerifyEmail     = lazy(() => import('./components/screens/VerifyEmailScreen').then(m => ({ default: m.VerifyEmailScreen })));
 const Dashboard       = lazy(() => import('./components/screens/DashboardScreen').then(m => ({ default: m.DashboardScreen })));
 const Vehicles        = lazy(() => import('./components/screens/VehiclesScreen').then(m => ({ default: m.VehiclesScreen })));
@@ -49,7 +50,9 @@ const qc = new QueryClient({
 });
 
 /* ─── Guards ────────────────────────────────────────────── */
-const shouldBypassAuth = import.meta.env.MODE !== 'production' || import.meta.env.VITE_BYPASS_LOGIN === 'true';
+// Bypass só existe de propósito (VITE_BYPASS_LOGIN=true, com os mocks do MSW);
+// em dev normal o login — inclusive o login com PIN — é de verdade.
+const shouldBypassAuth = import.meta.env.VITE_BYPASS_LOGIN === 'true';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuthStore();
@@ -99,6 +102,7 @@ function AppRouter() {
         <Route path="/cadastro" element={shouldBypassAuth ? <Navigate to="/" replace /> : <Auth />} />
         <Route path="/recuperar-senha" element={<ResetPassword />} />
         <Route path="/verificar-email" element={<VerifyEmail />} />
+        <Route path="/completar-cadastro" element={<RequireAuth><CompleteReg /></RequireAuth>} />
 
         {/* Core nav (4 items) */}
         <Route path="/"             element={<RequireAuth><Dashboard /></RequireAuth>} />

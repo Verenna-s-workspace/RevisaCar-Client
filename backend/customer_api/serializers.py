@@ -36,8 +36,41 @@ class CustomerLoginSerializer(serializers.Serializer):
         return v.lower().strip()
 
 
+class CustomerPinLoginSerializer(serializers.Serializer):
+    """Login com PIN de pré-cadastro: a oficina gave ao cliente um PIN de
+    6 dígitos no cadastro de balcão; ele entra com documento + PIN."""
+    documento = serializers.CharField(max_length=20)
+    pincode = serializers.CharField(min_length=6, max_length=6, write_only=True)
+
+    def validate_documento(self, v):
+        digits = re.sub(r"\D", "", v or "")
+        if len(digits) not in (11, 14):
+            raise serializers.ValidationError("Documento deve ser CPF (11 dígitos) ou CNPJ (14 dígitos)")
+        return digits
+
+    def validate_pincode(self, v):
+        if not v.isdigit() or len(v) != 6:
+            raise serializers.ValidationError("PIN deve ter exatamente 6 dígitos")
+        return v
+
+
+class CompleteRegistrationSerializer(serializers.Serializer):
+    """Finaliza o cadastro de quem entrou com PIN (pré-cadastro da oficina):
+    escolhe a senha e, se ainda não tiver, informa e-mail/telefone."""
+    password = serializers.CharField(min_length=8, write_only=True)
+    password_confirm = serializers.CharField(write_only=True)
+    email = serializers.EmailField(required=False, allow_blank=True)
+    phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
+
+    def validate(self, data):
+        if data["password"] != data.get("password_confirm"):
+            raise serializers.ValidationError({"password_confirm": "Senhas não coincidem"})
+        return data
+
+
 class ChangePasswordSerializer(serializers.Serializer):
-    old_password = serializers.CharField(write_only=True)
+    # Opcional: contas vindas do pré-cadastro (login com PIN) ainda não têm senha.
+    old_password = serializers.CharField(write_only=True, required=False, allow_blank=True)
     new_password = serializers.CharField(min_length=8, write_only=True)
     new_password_confirm = serializers.CharField(write_only=True)
 
