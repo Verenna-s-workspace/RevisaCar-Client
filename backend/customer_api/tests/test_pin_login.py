@@ -5,7 +5,6 @@ com um PIN (customers.pin_hash); o cliente entra no app com documento + PIN.
 O login atualiza o MESMO registro — promove origem "oficina" → "app", sem
 criar conta nova — e o cliente depois completa o cadastro (senha, e-mail).
 """
-import pytest
 from rest_framework.test import APIClient
 
 from customer_api import services
