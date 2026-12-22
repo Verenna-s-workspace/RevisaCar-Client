@@ -94,11 +94,11 @@ def test_pin_login_completar_cadastro_fluxo_completo(db):
     assert c.origem == "app"
     assert c.email == "joao@x.com"
 
-    # 3. Login com PIN agora é conta do app (não é mais precadastro novo).
+    # 3. Cadastro completo: o PIN foi DESTRUÍDO
+    c.refresh_from_db()
+    assert c.pin_hash is None
     r2 = APIClient().post("/api/customer/auth/pin-login", {"documento": DOC, "pincode": PIN}, format="json")
-    assert r2.status_code == 200
-    assert r2.json()["precadastro"] is False
-    assert r2.json()["completar_cadastro"] is False
+    assert r2.status_code == 401
 
 
 def test_completar_cadastro_promove_o_registro_para_app(db):
@@ -169,7 +169,10 @@ def test_completar_cadastro_barrado_quem_ja_tem_senha(db):
     assert pw_check("senha12345", c.pwhash)  # senha original intacta
 
 
-def test_change_password_sem_senha_anterior_funciona_na_primeira_vez(db):
+def test_change_password_barrado_antes_de_completar_cadastro(db):
+    """change-password SEM senha anterior burlaria a trava (quem tem o PIN
+    definia a própria senha sem passar pela finalização) — por isso o endpoint
+    fica fora da lista liberada para pré-cadastro incompleto."""
     _precadastro()
     token = _pin_login(APIClient()).json()["access"]
     client = APIClient()
@@ -179,7 +182,40 @@ def test_change_password_sem_senha_anterior_funciona_na_primeira_vez(db):
         {"new_password": "minsena123", "new_password_confirm": "minsena123"},
         format="json",
     )
-    assert r.status_code == 200
+    assert r.status_code == 403
+    assert r.json()["code"] == "registration_required"
+
+
+# ── Trava de pré-cadastro (conta sem senha não usa o app) ─────────────────────
+
+def _auth(token):
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    return client
+
+
+def test_precadastro_incompleto_fica_travado_fora_do_fluxo_de_finalizacao(db):
+    _precadastro()
+    token = _pin_login(APIClient()).json()["access"]
+    client = _auth(token)
+    # Rotas do app: bloqueadas.
+    for path in ("/api/customer/dashboard", "/api/customer/vehicles", "/api/customer/history"):
+        assert client.get(path).status_code == 403, path
+    # Fluxo de finalização + leitura do próprio perfil + logout: liberados.
+    assert client.get("/api/customer/me").status_code == 200
+    assert client.post("/api/customer/auth/logout").status_code == 200
+
+
+def test_conta_com_senha_nao_sofre_a_trava(db):
+    c = Customer.objects.create(
+        name="Maria", email="maria3@x.com", cpf=DOC,
+        pwhash=make_password("senha12345"), pin_hash=make_password(PIN),
+    )
+    token = _pin_login(APIClient()).json()["access"]
+    client = _auth(token)
+    assert client.get("/api/customer/dashboard").status_code == 200
+    c.refresh_from_db()
+    assert c.pin_hash  # conta com senha não perde o PIN por completar nada
 
 
 def test_services_busca_por_documento_e_promocao(db):

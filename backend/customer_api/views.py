@@ -88,10 +88,35 @@ def _decode_bearer(request):
         return None
 
 
+# Trava de pré-cadastro: a conta que entrou com o PIN da oficina e ainda não
+# escolheu senha (sem `pwhash`) fica restrita ao fluxo de finalização. 
+# O app mantém o cliente travado na tela de completar cadastro até 
+# concluir (403 aqui = trava também no servidor).
+# Atenção: `/customer/me/change-password` fica FORA da lista de propósito;
+# permitir troca de senha sem senha anterior burlaria a finalização do cadastro.
+_PRECADASTRO_ALLOWED_SUFFIXES = (
+    "/customer/me/complete",
+    "/customer/me",
+    "/customer/auth/logout",
+)
+
+
 def _require_auth(request):
     c = _decode_bearer(request)
     if not c or not c.get("id"):
         return None, Response({"detail": "Não autenticado"}, status=status.HTTP_401_UNAUTHORIZED)
+
+    try:
+        customer = services.get_customer_by_id(c["id"])
+    except Exception as exc:
+        return None, _supabase_err(exc)
+    if customer is not None and not customer.get("pwhash"):
+        path = request.path_info
+        if not any(path.endswith(s) for s in _PRECADASTRO_ALLOWED_SUFFIXES):
+            return None, Response(
+                {"detail": "Finalize seu cadastro para usar o app.", "code": "registration_required"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
     return c, None
 
 
@@ -264,6 +289,10 @@ def complete_registration(request):
 
         d = s.validated_data
         updates = {"pwhash": pw_hash(d["password"]), "updated_at": now_iso()}
+        # Destrói o PIN de pré-cadastro: terminou o registro, a conta deixa de
+        # ser acessível por documento + PIN (quem deixou o PIN de lado — ex.: um
+        # funcionário da oficina — não consegue mais entrar por ele).
+        updates["pin_hash"] = None
 
         email = (d.get("email") or "").strip().lower()
         if email:
@@ -544,7 +573,11 @@ def reset_password(request):
         return Response({"detail": "Link inválido ou expirado. Solicite um novo."}, status=status.HTTP_401_UNAUTHORIZED)
 
     try:
-        services.update_customer(record["customer_id"], {"pwhash": pw_hash(new_password), "updated_at": now_iso()})
+        # Redefinir a senha também mata o PIN de pré-cadastro: a conta passa a
+        # ter senha e não pode mais ser acessível por documento + PIN.
+        services.update_customer(record["customer_id"], {
+            "pwhash": pw_hash(new_password), "updated_at": now_iso(), "pin_hash": None,
+        })
         auth_store.mark_reset_token_used(token)
     except Exception as exc:
         return _supabase_err(exc)
@@ -556,8 +589,10 @@ def reset_password(request):
 # PROFILE
 # ══════════════════════════════════════════════════════════════════════════════
 
-@api_view(["GET", "PUT", "PATCH"])
 def profile(request):
+    """GET/PUT/PATCH do perfil. Sem decorator @api_view: chamado direto pelo
+    customer_me (reempacotar um Request já do DRF estouraria 500 — bug antigo
+    que fazia GET /customer/me falhar sempre)."""
     c, err = _require_auth(request)
     if err:
         return err
@@ -657,9 +692,12 @@ def change_password(request):
             return Response({"detail": "Senha atual incorreta"}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
+        # Trocar a senha também destrói o PIN de pré-cadastro (se ainda houver):
+        # conta com senha não deve ficar acessível por documento + PIN.
         services.update_customer(c["id"], {
             "pwhash": pw_hash(s.validated_data["new_password"]),
             "updated_at": now_iso(),
+            "pin_hash": None,
         })
     except Exception as exc:
         return _supabase_err(exc)

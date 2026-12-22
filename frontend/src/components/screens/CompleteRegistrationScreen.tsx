@@ -57,8 +57,13 @@ export function CompleteRegistrationScreen() {
         email: data.email || undefined,
         phone: data.phone || undefined,
       });
-      if (session && data.email) {
-        setSession({ ...session, email: data.email });
+      if (session) {
+        // Cadastro finalizado: destrava o app (e o PIN foi destruído no backend).
+        setSession({
+          ...session,
+          email: data.email || session.email || '',
+          registration_complete: true,
+        });
       }
       toast.success('Cadastro completo! Bem-vindo(a) 🎉');
       navigate('/', { replace: true });
@@ -83,6 +88,12 @@ export function CompleteRegistrationScreen() {
             {session?.name ? `, ${session.name.split(' ')[0]}` : ''} — e, se quiser,
             informe seu e-mail para recuperar a senha depois.
           </p>
+          <div className="mt-3 rounded-xl border border-crit/25 bg-crit/5 px-4 py-3
+                          text-xs font-semibold text-crit leading-relaxed">
+            🔒 Por motivos de segurança, você não poderá usar o app enquanto não
+            terminar o registro. Ao concluir, o PIN de pré-cadastro é apagado e a
+            conta deixa de ser acessível por ele.
+          </div>
         </div>
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
@@ -145,14 +156,8 @@ export function CompleteRegistrationScreen() {
           >
             {isSubmitting ? 'Salvando...' : 'Concluir cadastro'}
           </button>
-
-          <button
-            type="button"
-            onClick={() => navigate('/', { replace: true })}
-            className="text-center text-sm text-text-subtle font-medium hover:text-text transition-colors"
-          >
-            Preencher depois
-          </button>
+          {/* Sem "preencher depois": o cadastro precisa ser concluído para o
+              app ser liberado (ver RequireAuth em App.tsx e a trava no backend). */}
         </form>
       </motion.div>
     </div>
