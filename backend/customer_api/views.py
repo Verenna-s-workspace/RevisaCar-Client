@@ -89,8 +89,8 @@ def _decode_bearer(request):
 
 
 # Trava de pré-cadastro: a conta que entrou com o PIN da oficina e ainda não
-# escolheu senha (sem `pwhash`) fica restrita ao fluxo de finalização. 
-# O app mantém o cliente travado na tela de completar cadastro até 
+# escolheu senha (sem `pwhash`) fica restrita ao fluxo de finalização.
+# O app mantém o cliente travado na tela de completar cadastro até
 # concluir (403 aqui = trava também no servidor).
 # Atenção: `/customer/me/change-password` fica FORA da lista de propósito;
 # permitir troca de senha sem senha anterior burlaria a finalização do cadastro.
