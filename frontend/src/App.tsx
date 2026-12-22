@@ -55,6 +55,20 @@ const qc = new QueryClient({
 const shouldBypassAuth = import.meta.env.VITE_BYPASS_LOGIN === 'true';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, session } = useAuthStore();
+  if (!shouldBypassAuth && !isAuthenticated) return <Navigate to="/login" replace />;
+  // Pré-cadastro incompleto (entrou com PIN e ainda não escolheu senha): o
+  // cliente fica TRAVADO na tela de finalização; não dá para pular nem para
+  // usar o app. O backend reforça a trava (403 em qualquer outra rota).
+  if (session && session.registration_complete === false)
+    return <Navigate to="/completar-cadastro" replace />;
+  return <>{children}</>;
+}
+
+// Só exige login; usado em /completar-cadastro. A trava de pré-cadastro do
+// RequireAuth NÃO pode valer aqui: ela redireciona para esta mesma rota e
+// criaria um loop infinito de redirects (tela em branco).
+function RequireLogin({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuthStore();
   if (!shouldBypassAuth && !isAuthenticated) return <Navigate to="/login" replace />;
   return <>{children}</>;
@@ -102,7 +116,7 @@ function AppRouter() {
         <Route path="/cadastro" element={shouldBypassAuth ? <Navigate to="/" replace /> : <Auth />} />
         <Route path="/recuperar-senha" element={<ResetPassword />} />
         <Route path="/verificar-email" element={<VerifyEmail />} />
-        <Route path="/completar-cadastro" element={<RequireAuth><CompleteReg /></RequireAuth>} />
+        <Route path="/completar-cadastro" element={<RequireLogin><CompleteReg /></RequireLogin>} />
 
         {/* Core nav (4 items) */}
         <Route path="/"             element={<RequireAuth><Dashboard /></RequireAuth>} />

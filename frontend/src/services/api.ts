@@ -64,6 +64,35 @@ apiClient.interceptors.response.use(
           refreshing = false;
         }
     }
+
+    // Trava de pré-cadastro: a conta entrou com PIN e ainda não completou o
+    // registro; o backend devolve 403 em qualquer rota além das de finalizar.
+    // Marca a sessão como incompleta (cobre sessões antigas, sem a flag) e
+    // devolve o cliente para a tela de completar cadastro.
+    if (error.response?.status === 403
+        && (error.response.data as any)?.code === 'registration_required') {
+      try {
+        const raw = localStorage.getItem('customer_session');
+        if (raw) {
+          const session: CustomerSession = JSON.parse(raw);
+          session.registration_complete = false;
+          localStorage.setItem('customer_session', JSON.stringify(session));
+        }
+        // zustand persist ('revisacar-auth'): atualiza também para o guard do
+        // React Router travar a conta já no próximo render/reload.
+        const rawStore = localStorage.getItem('revisacar-auth');
+        if (rawStore) {
+          const persisted = JSON.parse(rawStore);
+          if (persisted?.state?.session) {
+            persisted.state.session.registration_complete = false;
+            localStorage.setItem('revisacar-auth', JSON.stringify(persisted));
+          }
+        }
+      } catch { /* ignore */ }
+      if (!window.location.pathname.startsWith('/completar-cadastro')) {
+        window.location.href = '/completar-cadastro';
+      }
+    }
     return Promise.reject(error);
   }
 );

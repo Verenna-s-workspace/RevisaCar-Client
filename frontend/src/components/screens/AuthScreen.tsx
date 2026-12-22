@@ -208,6 +208,7 @@ function LoginScreen({ onBack, onSuccess, onForgot }: {
         email: res.data.customer.email,
         access: res.data.access,
         refresh: res.data.refresh,
+        registration_complete: true, // login por senha: conta já tem cadastro completo
       });
       toast.success(`Bem-vindo de volta, ${res.data.customer.name.split(' ')[0]}!`);
       onSuccess();
@@ -299,6 +300,9 @@ function PinLoginScreen({ onBack, onSuccess }: { onBack: () => void; onSuccess: 
         email: res.data.customer.email ?? '',
         access: res.data.access,
         refresh: res.data.refresh,
+        // Pré-cadastro sem senha: o app trava em /completar-cadastro até o
+        // cliente concluir o registro (RequireAuth em App.tsx + trava no backend).
+        registration_complete: !res.data.completar_cadastro,
       });
       toast.success(`Bem-vindo de volta, ${res.data.customer.name.split(' ')[0]}!`);
       onSuccess(res.data.completar_cadastro);
@@ -380,6 +384,7 @@ function RegisterScreen({ onBack, onSuccess }: { onBack: () => void; onSuccess: 
         email: res.data.customer.email,
         access: res.data.access,
         refresh: res.data.refresh,
+        registration_complete: true, // cadastro normal já nasce completo
       });
       toast.success('Conta criada com sucesso! 🎉');
       onSuccess();

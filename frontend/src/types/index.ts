@@ -14,6 +14,10 @@ export interface CustomerSession {
   email: string | null;
   access: string;
   refresh?: string; // opcional: o refresh real vive no cookie httpOnly
+  // false enquanto o pré-cadastro não foi finalizado (escolha de senha): o app
+  // trava o cliente em /completar-cadastro até concluir; por segurança, a
+  // conta não pode ser usada antes do registro terminar (e o PIN é destruído).
+  registration_complete?: boolean;
 }
 
 // ── Customer ──────────────────────────────────────────────────────────────────
