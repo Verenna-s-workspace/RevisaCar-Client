@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import { useAuthStore } from './store/auth';
@@ -40,6 +40,7 @@ const DeleteAccount   = lazy(() => import('./components/screens/DeleteAccountScr
 const ServiceDetail   = lazy(() => import('./components/screens/ServiceDetailScreen').then(m => ({ default: m.ServiceDetailScreen })));
 const InspectionReport = lazy(() => import('./components/screens/InspectionReportScreen').then(m => ({ default: m.InspectionReportScreen })));
 const Warranty        = lazy(() => import('./components/screens/WarrantyScreen').then(m => ({ default: m.WarrantyScreen })));
+const OficinaConvite  = lazy(() => import('./components/screens/OficinaConviteScreen').then(m => ({ default: m.OficinaConviteScreen })));
 
 /* ─── Query Client ──────────────────────────────────────── */
 const qc = new QueryClient({
@@ -56,7 +57,12 @@ const shouldBypassAuth = import.meta.env.VITE_BYPASS_LOGIN === 'true';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, session } = useAuthStore();
-  if (!shouldBypassAuth && !isAuthenticated) return <Navigate to="/login" replace />;
+  const location = useLocation();
+  // Guarda a página pretendida no state do /login: depois de logar, o AuthScreen
+  // devolve o cliente para ela (e.g: quem escaneou um QR de convite e ainda não
+  // tinha conta logada não perde o vínculo pelo caminho).
+  if (!shouldBypassAuth && !isAuthenticated)
+    return <Navigate to="/login" replace state={{ from: location }} />;
   // Pré-cadastro incompleto (entrou com PIN e ainda não escolheu senha): o
   // cliente fica TRAVADO na tela de finalização; não dá para pular nem para
   // usar o app. O backend reforça a trava (403 em qualquer outra rota).
@@ -160,6 +166,9 @@ function AppRouter() {
         <Route path="/termos"       element={<RequireAuth><Legal /></RequireAuth>} />
         <Route path="/politica"     element={<RequireAuth><Legal /></RequireAuth>} />
         <Route path="/excluir-conta" element={<RequireAuth><DeleteAccount /></RequireAuth>} />
+
+        {/* Convite da oficina (QR/link que ela entrega): /convite/<código do convite> */}
+        <Route path="/convite/:codigo" element={<RequireAuth><OficinaConvite /></RequireAuth>} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

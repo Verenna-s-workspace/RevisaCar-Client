@@ -146,4 +146,17 @@ export const handlers = [
     const vehicleId = new URL(request.url).searchParams.get('vehicle_id');
     return HttpResponse.json(vehicleId ? mockDocuments.filter(d => d.vehicle_id === vehicleId) : mockDocuments);
   }),
+
+  // ── Oficinas (carteira) ──────────────────────────────────────────────────────
+  http.get(`${P}/oficinas`, () => HttpResponse.json([])),
+  http.post(`${P}/oficinas/convite`, async ({ request }) => {
+    const { codigo } = (await request.json()) as { codigo?: string };
+    if (!codigo) {
+      return HttpResponse.json({ detail: 'Convite inválido.', codigo: 'convite_invalido' }, { status: 400 });
+    }
+    return HttpResponse.json(
+      { ok: true, codigo: 'vinculado', novo: true, oficina: { oficina_doc: '00000000000100', nome: 'Oficina Mock' } },
+      { status: 201 },
+    );
+  }),
 ];

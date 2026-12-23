@@ -4,6 +4,7 @@ import type {
   Appointment, Estimate, ServiceHistory, Notification,
   MaintenanceReminder, DashboardSummary, AuthTokens,
   VehicleHealth, VehicleQRLink, VehicleDocument, InspectionReport,
+  OficinaVinculada, ResultadoConvite,
 } from '../types';
 
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001/api';
@@ -268,4 +269,17 @@ export const documentsApi = {
     headers: { 'Content-Type': 'multipart/form-data' },
   }),
   delete: (id: string) => apiClient.delete(`/customer/documents/${id}`),
+};
+
+// ── Oficinas (carteira) ───────────────────────────────────────────────────────
+
+export const oficinasApi = {
+  /** Oficinas em que o cliente está vinculado (entrou na carteira escaneando um convite). */
+  list: () => apiClient.get<OficinaVinculada[]>('/customer/oficinas'),
+
+  /** Usa o código do convite (QR/link que a oficina entrega). Escanear é o consentimento
+   *  do cliente para a oficina vê-lo na carteira. Falhas (expirado, revogado...) vêm como
+   *  erro HTTP com `detail` em português e `codigo` ('convite_expirado', 'convite_invalido'…). */
+  useInvite: (codigo: string) =>
+    apiClient.post<ResultadoConvite>('/customer/oficinas/convite', { codigo }),
 };
