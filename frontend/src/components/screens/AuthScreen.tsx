@@ -1,5 +1,5 @@
 import { useState, forwardRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -533,6 +533,13 @@ function ForgotScreen({ onBack }: { onBack: () => void }) {
 export function AuthScreen() {
   const [screen, setScreen] = useState<Screen>('home');
   const navigate = useNavigate();
+  const location = useLocation();
+  // Página que o guard (RequireAuth) guardou ao mandar para o login; e.g: /convite/<código>.
+  // Depois de logar/cadastrar, o cliente volta pra ela em vez de cair no início.
+  const destino = (() => {
+    const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+    return from && from !== '/login' ? from : '/';
+  })();
 
   return (
     <div className="min-h-screen max-w-[430px] mx-auto flex flex-col relative overflow-hidden"
@@ -572,7 +579,7 @@ export function AuthScreen() {
             <motion.div key="login" className="flex flex-col h-full">
               <LoginScreen
                 onBack={() => setScreen('home')}
-                onSuccess={() => navigate('/')}
+                onSuccess={() => navigate(destino, { replace: true })}
                 onForgot={() => setScreen('forgot')}
               />
             </motion.div>
@@ -581,7 +588,7 @@ export function AuthScreen() {
             <motion.div key="pin" className="flex flex-col h-full">
               <PinLoginScreen
                 onBack={() => setScreen('home')}
-                onSuccess={(completar) => navigate(completar ? '/completar-cadastro' : '/')}
+                onSuccess={(completar) => navigate(completar ? '/completar-cadastro' : destino, { replace: true })}
               />
             </motion.div>
           )}
@@ -589,7 +596,7 @@ export function AuthScreen() {
             <motion.div key="register" className="flex flex-col h-full">
               <RegisterScreen
                 onBack={() => setScreen('home')}
-                onSuccess={() => navigate('/')}
+                onSuccess={() => navigate(destino, { replace: true })}
               />
             </motion.div>
           )}

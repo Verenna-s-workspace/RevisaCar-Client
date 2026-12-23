@@ -256,6 +256,24 @@ export interface VehicleQRLink {
   is_active: boolean;
 }
 
+// ── Oficinas (carteira) ───────────────────────────────────────────────────────
+
+/** Oficina em que o cliente está vinculado (GET /customer/oficinas). */
+export interface OficinaVinculada {
+  oficina_doc: string;
+  nome: string;
+  desde: string | null;
+}
+
+/** Resposta de POST /customer/oficinas/convite (só quando ok=true; falhas vêm como erro HTTP). */
+export interface ResultadoConvite {
+  ok: boolean;
+  /** 'vinculado' (vínculo novo) ou 'ja_vinculado' (o cliente já estava na carteira). */
+  codigo: string;
+  novo?: boolean;
+  oficina?: { oficina_doc: string; nome: string };
+}
+
 // ── Document ──────────────────────────────────────────────────────────────────
 
 export type DocumentType =
