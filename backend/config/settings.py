@@ -7,8 +7,7 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-# DEBUG = os.getenv("DEBUG", "False") == "True"
-DEBUG = True
+DEBUG = os.getenv("DEBUG", "False") == "True"
 # Em produção a chave TEM que vir do ambiente — nunca um default embutido no
 # repositório. Em dev (DEBUG=True) cai num placeholder para não travar o setup.
 _secret = os.environ.get("DJANGO_SECRET_KEY")
@@ -109,7 +108,8 @@ REST_FRAMEWORK = {
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
 
-CORS_ALLOWED_ORIGINS = [
+_CORS_FROM_ENV = [o.strip() for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()]
+CORS_ALLOWED_ORIGINS = _CORS_FROM_ENV + [
     "http://localhost:5174",
     "http://localhost:5175",
     "http://localhost:3001",
