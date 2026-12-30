@@ -17,7 +17,7 @@ const loginSchema = z.object({
 const registerSchema = z.object({
   name:             z.string().min(2, 'Nome muito curto'),
   email:            z.string().email('E-mail inválido'),
-  phone:            z.string().min(10, 'Telefone inválido'),
+  phone:            z.string().min(14, 'Telefone inválido').max(15, 'Telefone inválido'),
   password:         z.string().min(8, 'Mínimo 8 caracteres'),
   password_confirm: z.string(),
 }).refine(d => d.password === d.password_confirm, {
@@ -368,12 +368,22 @@ function PinLoginScreen({ onBack, onSuccess }: { onBack: () => void; onSuccess: 
 }
 
 /* ─── Register Form ─────────────────────────────────────── */
+function maskPhone(value: string): string {
+  const d = value.replace(/\D/g, '').slice(0, 11);
+  if (d.length === 0) return '';
+  if (d.length <= 2) return `(${d}`;
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+
 function RegisterScreen({ onBack, onSuccess }: { onBack: () => void; onSuccess: () => void }) {
   const [showPw, setShowPw] = useState(false);
   const { setSession } = useAuthStore();
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
   });
+  const phoneField = register('phone', { setValueAs: maskPhone });
 
   const onSubmit = async (data: RegisterForm) => {
     try {
@@ -425,8 +435,13 @@ function RegisterScreen({ onBack, onSuccess }: { onBack: () => void; onSuccess: 
               error={errors.email?.message} {...register('email')} />
           </Field>
           <Field label="Telefone" error={errors.phone?.message}>
-            <TextInput type="tel" placeholder="(11) 99999-9999"
-              error={errors.phone?.message} {...register('phone')} />
+            <TextInput type="tel" inputMode="numeric" placeholder="(11) 99999-9999"
+              error={errors.phone?.message}
+              {...phoneField}
+              onChange={(e) => {
+                e.currentTarget.value = maskPhone(e.currentTarget.value);
+                phoneField.onChange(e);
+              }} />
           </Field>
           <Field label="Senha" error={errors.password?.message}>
             <TextInput
